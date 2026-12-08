@@ -338,3 +338,16 @@ tokenreel studio
 ```
 
 Paper extraction is heuristic and extractive, not scientific summarization; review the storyboard before rendering. PDF extraction is text-only, with no OCR or figure extraction. The local studio previews scene JSON and renders an editable script; it does not yet provide a multitrack timeline. Reveals are stepwise, not LaTeX morphing or arbitrary graph animation. Studio output directories persist until removed by the user.
+
+### Research asset bundles (experimental)
+
+Install `pip install "tokenreel[paper,render]"` and run:
+
+```bash
+tokenreel paper-assets manuscript.pdf --out research-bundle
+tokenreel render research-bundle/storyboard.md --out build
+# Optional: explicitly select the second column as numeric data
+tokenreel paper-assets manuscript.docx --out table-bundle --chart-column 1
+```
+
+The bundle contains a reviewable storyboard, source SHA-256, DOI candidates, embedded PDF raster images with first encountered page numbers, detected PDF/DOCX tables as JSON, and optional zero-baseline bar charts. DOCX tables have no stable page number. Charts require explicit numeric-column selection and do not infer units or statistical significance. Inspect the results before rendering: vector figures, captions, OCR, equation parsing, and claim-level citations are not supported. Extraction is bounded to 30 assets, 100 PDF pages and 2000 cells per table. No network service is used.

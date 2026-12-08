@@ -55,6 +55,10 @@ def main(argv=None) -> int:
     paper = sub.add_parser("paper", help="extract a reviewable paper storyboard")
     paper.add_argument("file")
     paper.add_argument("--out", required=True)
+    assets = sub.add_parser("paper-assets", help="extract research assets and a source manifest")
+    assets.add_argument("file")
+    assets.add_argument("--out", required=True)
+    assets.add_argument("--chart-column", type=int, help="explicit zero-based numeric column (first column is label)")
     visual = sub.add_parser("reveal", help="progressively reveal flow or equation steps")
     visual.add_argument("items", nargs="+")
     visual.add_argument("--kind", choices=["flow", "math"], default="flow")
@@ -121,7 +125,7 @@ def main(argv=None) -> int:
         except (ValueError, ImportError, OSError, SubprocessError) as e:
             print(f"transcribe: {e}", file=sys.stderr)
             return 2
-    elif a.cmd in {"generate", "animate", "paper", "reveal", "studio"}:
+    elif a.cmd in {"generate", "animate", "paper", "paper-assets", "reveal", "studio"}:
         from pathlib import Path
         from subprocess import SubprocessError
 
@@ -136,6 +140,9 @@ def main(argv=None) -> int:
                 board = storyboard(read_paper(a.file))  # build first so a failure leaves no empty file
                 with Path(a.out).open("x", encoding="utf-8") as handle:
                     handle.write(board)
+            elif a.cmd == "paper-assets":
+                from .paper_storyboard import build
+                print(build(a.file, a.out, a.chart_column))
             elif a.cmd == "reveal":
                 from .visuals import reveal
                 print(reveal(a.items, a.out, kind=a.kind))
