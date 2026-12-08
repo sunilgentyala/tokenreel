@@ -311,7 +311,7 @@ diagrams, more voices and languages, a 16:9 layout. Vote with a thumbs-up on iss
 Thanks to everyone who has contributed code.
 
 - [Suresh Kumar Darisi](https://github.com/darisisuresh): standalone `tokenreel transcribe` and input validation (#8), experimental generative, paper, reveal and studio tools (#9)
-- [Akhila Kasturi](https://github.com/akhilakasturi): audio timeline preservation, render input validation and regression tests (#10)
+- [Akhila Kasturi](https://github.com/akhilakasturi): audio timeline preservation, render input validation and regression tests (#10), research asset bundles with PDF and DOCX figure and table extraction, source manifests and charts (#11)
 
 ## License
 
