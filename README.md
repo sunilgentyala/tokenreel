@@ -3,7 +3,7 @@
 # TokenReel
 
 **Write the script. Get a Short or Reel that animates your code, flows and math.**
-Runs on your machine. No watermark, no cloud TTS, no API keys.
+Runs on your machine, with native generative model capabilities. No watermark, no cloud TTS, no API keys.
 
 [![CI](https://github.com/sunilgentyala/tokenreel/actions/workflows/ci.yml/badge.svg)](https://github.com/sunilgentyala/tokenreel/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/tokenreel)](https://pypi.org/project/tokenreel/)
@@ -12,7 +12,7 @@ Runs on your machine. No watermark, no cloud TTS, no API keys.
 
 <img src="assets/demo.gif" alt="TokenReel demo: text, flow, math and code scenes with burned-in captions" width="270">
 
-[Quick start](#quick-start) | [Why it is different](#why-tokenreel-is-different) | [Give feedback](#feedback-and-show-your-video)
+[Quick start](#quick-start) | [Generative models](#native-generative-model-capabilities-experimental) | [Why it is different](#why-tokenreel-is-different) | [Give feedback](#feedback-and-show-your-video)
 
 </div>
 
@@ -43,6 +43,7 @@ under the voice, and an MCP server so an AI agent can make the video for you.
 | **Text + music to video** | Works | `--music beat.mp3`, ducks under the narration |
 | **Image to video** | Works (pan and zoom) | Put `![caption](images/chart.png)` on its own line in your script. The image gets a slow zoom over a blurred fill, and the caption is narrated. AI image-to-video (Wan2.1 I2V) is planned as an optional backend; the MLX example's `img2video.py` needs a 14B model and about 39 GB of RAM, so it will stay optional |
 | **Audio to video** | Works | `tokenreel audio voice.mp3`: transcribes your own recording locally with faster-whisper, plans scenes from what you said, and times captions to the real words. Your audio stays the soundtrack |
+| **Native generative models (full-frame AI clips)** | Experimental, you install the model | `tokenreel generate "prompt"` and `tokenreel animate "prompt" --image ref.png` run a local Wan2.1 MLX model (Apple Silicon). CUDA, Wan2.2 and LTX are not yet implemented |
 | **Video to video** | Not planned | Out of scope |
 | **Auto-upload to YouTube or Instagram** | Not planned | You post the mp4 yourself |
 
@@ -252,6 +253,47 @@ Set `TOKENREEL_WAN_PYTHON` if the Wan environment is a separate venv. Generation
 `--broll-max`. Clips are 480x832 portrait and are upscaled to 1080x1920. Prompts come from scene keywords
 only, never the script text.
 
+## Native generative model capabilities (experimental)
+
+TokenReel can drive generative video models directly, with no cloud service. These are initial local workflows, not a complete video editor.
+
+### Full-frame AI clips
+
+Configure the MLX Wan2.1 checkout and model environment (Apple Silicon, `TOKENREEL_WAN_DIR`):
+
+```bash
+tokenreel generate "A spacecraft landing" --out clip.mp4
+tokenreel animate "Slow camera motion" --image character.png --out animated.mp4
+```
+
+Reference-image animation does not guarantee identity consistency or lip sync. CUDA, Wan2.2 and LTX full-frame providers are not yet implemented. Model downloads may occur on first use.
+
+### Reveals, paper storyboards and studio
+
+```bash
+pip install "tokenreel[render,paper,studio]"
+tokenreel reveal "Client" "Load balancer" "Database" --out flow.mp4
+tokenreel reveal "x + 2 = 5" "x = 5 - 2" "x = 3" --kind math --out math.mp4
+tokenreel paper manuscript.pdf --out storyboard.md
+tokenreel render storyboard.md --burn
+tokenreel studio
+```
+
+Paper extraction is heuristic and extractive, not scientific summarization; review the storyboard before rendering. PDF extraction is text-only, with no OCR or figure extraction. The local studio previews scene JSON and renders an editable script; it does not yet provide a multitrack timeline. Reveals are stepwise, not LaTeX morphing or arbitrary graph animation. Studio output directories persist until removed by the user.
+
+### Research asset bundles
+
+Install `pip install "tokenreel[paper,render]"` and run:
+
+```bash
+tokenreel paper-assets manuscript.pdf --out research-bundle
+tokenreel render research-bundle/storyboard.md --out build
+# Optional: explicitly select the second column as numeric data
+tokenreel paper-assets manuscript.docx --out table-bundle --chart-column 1
+```
+
+The bundle contains a reviewable storyboard, source SHA-256, DOI candidates, embedded PDF raster images with first encountered page numbers, detected PDF/DOCX tables as JSON, and optional zero-baseline bar charts. DOCX tables have no stable page number. Charts require explicit numeric-column selection and do not infer units or statistical significance. Inspect the results before rendering: vector figures, captions, OCR, equation parsing, and claim-level citations are not supported. Extraction is bounded to 30 assets, 100 PDF pages and 2000 cells per table. No network service is used.
+
 ## How it works
 
 ```
@@ -302,8 +344,8 @@ tracking in the tool. See [TELEMETRY.md](TELEMETRY.md).
 ## Status and roadmap
 
 Early alpha. Done: scene planning, flow diagrams, offline narration, exact word timings,
-burned-in captions with per-word highlighting, background music with ducking, optional b-roll.
-Next: scene transitions, caption style presets and safe zones, math typesetting, architecture
+burned-in captions with per-word highlighting, background music with ducking, optional b-roll, experimental local generative clips (Wan2.1 MLX), paper storyboards and research asset bundles.
+Next: CUDA, Wan2.2 and LTX generative backends, scene transitions, caption style presets and safe zones, math typesetting, architecture
 diagrams, more voices and languages, a 16:9 layout. Vote with a thumbs-up on issues you want first.
 
 ## Contributors
@@ -316,38 +358,3 @@ Thanks to everyone who has contributed code.
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
-
-## Experimental multimodal tools
-
-These are initial local workflows, not a complete video editor. For full-frame AI clips, configure the existing MLX Wan2.1 checkout and model environment (Apple Silicon):
-
-```bash
-tokenreel generate "A spacecraft landing" --out clip.mp4
-tokenreel animate "Slow camera motion" --image character.png --out animated.mp4
-````
-
-Reference-image animation does not guarantee identity consistency or lip sync. CUDA, Wan2.2 and LTX full-frame providers are not yet implemented. Model downloads may occur on first use.
-
-```bash
-pip install "tokenreel[render,paper,studio]"
-tokenreel reveal "Client" "Load balancer" "Database" --out flow.mp4
-tokenreel reveal "x + 2 = 5" "x = 5 - 2" "x = 3" --kind math --out math.mp4
-tokenreel paper manuscript.pdf --out storyboard.md
-tokenreel render storyboard.md --burn
-tokenreel studio
-```
-
-Paper extraction is heuristic and extractive, not scientific summarization; review the storyboard before rendering. PDF extraction is text-only, with no OCR or figure extraction. The local studio previews scene JSON and renders an editable script; it does not yet provide a multitrack timeline. Reveals are stepwise, not LaTeX morphing or arbitrary graph animation. Studio output directories persist until removed by the user.
-
-### Research asset bundles (experimental)
-
-Install `pip install "tokenreel[paper,render]"` and run:
-
-```bash
-tokenreel paper-assets manuscript.pdf --out research-bundle
-tokenreel render research-bundle/storyboard.md --out build
-# Optional: explicitly select the second column as numeric data
-tokenreel paper-assets manuscript.docx --out table-bundle --chart-column 1
-```
-
-The bundle contains a reviewable storyboard, source SHA-256, DOI candidates, embedded PDF raster images with first encountered page numbers, detected PDF/DOCX tables as JSON, and optional zero-baseline bar charts. DOCX tables have no stable page number. Charts require explicit numeric-column selection and do not infer units or statistical significance. Inspect the results before rendering: vector figures, captions, OCR, equation parsing, and claim-level citations are not supported. Extraction is bounded to 30 assets, 100 PDF pages and 2000 cells per table. No network service is used.

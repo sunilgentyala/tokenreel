@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "tokenreel"
 dynamic = ["version"]
-description = "Turn plain text and technical content into animated, captioned short videos. Offline-first, secure by default."
+description = "Turn plain text and technical content into animated, captioned short videos. Offline-first, secure by default, with native generative model capabilities."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
