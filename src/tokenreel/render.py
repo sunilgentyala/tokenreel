@@ -246,10 +246,10 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
            align: bool = False, burn: bool = False, highlight: bool = True,
            broll: dict[int, Path] | None = None, music: str | Path | None = None, music_volume: float = 0.18,
            base_dir: str | Path | None = None, timed: tuple[list[float], list, str] | None = None,
-           tts_engine: str | None = None, voice: str | None = None):
+           tts_engine: str | None = None, voice: str | None = None, caption_font: str | None = None):
     """Render scenes to mp4 and captions. With audio=True, narrate offline via Kokoro and
     time scenes and captions to the real clip lengths. tts_engine picks a cloud voice instead
-    (openai, elevenlabs, azure, google; default TOKENREEL_TTS, else kokoro) and voice its voice. align=True refines word times with a local
+    (openai, elevenlabs, azure, google; default TOKENREEL_TTS, else kokoro) and voice its voice (comma separated voices alternate per scene); caption_font sets the burned caption font. align=True refines word times with a local
     recognizer (faster-whisper); burn=True renders captions into the video, with each word
     highlighted as it is spoken unless highlight=False. timed=(scene_durations, words, audio_name)
     uses your own recorded audio (already inside workdir) instead of narrating. Returns (mp4, srt)."""
@@ -276,6 +276,7 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
             from .cloud_tts import CloudTTSError, get
 
             raise CloudTTSError(f"{engine}: set {' and '.join(get(engine).missing())} to use this voice")
+    voices = [v.strip() for v in (voice or "").split(",") if v.strip()]  # several voices alternate per scene
     work = Path(workdir).resolve()
     work.mkdir(parents=True, exist_ok=True)
     words, durs, wavs, t0 = [], [], [], 0.0
@@ -289,7 +290,7 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
             from . import tts
 
             wav = work / f"scene{i:03}.wav"
-            clip = tts.synth(spoken, wav, voice=voice, engine=engine)
+            clip = tts.synth(spoken, wav, voice=voices[i % len(voices)] if voices else None, engine=engine)
             wavs.append(wav.name)
             dur = max(3.5 if sc.kind == "image" else 1.5, clip + 0.35)
             ws = None
@@ -342,7 +343,7 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
     vf = "format=yuv420p"
     if burn and highlight:
         # per-word karaoke fill; relative name + cwd=work keeps ffmpeg inside the workdir
-        (work / "captions.ass").write_text(to_ass(words), encoding="utf-8")
+        (work / "captions.ass").write_text(to_ass(words, font=caption_font) if caption_font else to_ass(words), encoding="utf-8")
         # fps first: scene images arrive as one frame per scene, and subtitles are only drawn on
         # frames the filter actually receives, so without this they would freeze for a whole scene
         vf = "fps=30,ass=captions.ass,format=yuv420p"

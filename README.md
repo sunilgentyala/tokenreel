@@ -129,6 +129,10 @@ tokenreel render examples/demo.md --tts openai --voice nova --align --burn
 | `elevenlabs` | `ELEVENLABS_API_KEY`; optional `TOKENREEL_ELEVENLABS_MODEL` (default `eleven_multilingual_v2`) | Rachel (`21m00Tcm4TlvDq8ikWAM`) | a voice id from your voice library |
 | `azure` | `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` (for example `eastus`) | `en-US-AvaMultilingualNeural` | any neural voice name |
 | `google` | `GOOGLE_TTS_API_KEY` (an API key restricted to Cloud Text-to-Speech) | `en-US-Neural2-F` | any voice name |
+| `edge` | no key; `pip install "tokenreel[edge]"` (the `edge-tts` package, which sends text to Microsoft's read-aloud service) | `en-US-AriaNeural` | a name such as `te-IN-ShrutiNeural` (female) or `te-IN-MohanNeural` (male); many languages |
+
+Dialogue and other languages: pass several voices to alternate them scene by scene, and a caption font that has the glyphs, for example
+`tokenreel render reel.md --tts edge --voice te-IN-ShrutiNeural,te-IN-MohanNeural --caption-font "Nirmala UI" --burn`.
 
 `TOKENREEL_TTS_VOICE` sets a default voice for whichever engine you use. `tokenreel doctor` shows
 which engine is chosen and which keys are still missing.

@@ -19,10 +19,12 @@ def main(argv=None) -> int:
     r.add_argument("file")
     r.add_argument("--out", default="build")
     r.add_argument("--audio", action="store_true", help="narrate offline with Kokoro (or the voice --tts picks)")
-    r.add_argument("--tts", choices=["kokoro", "openai", "elevenlabs", "azure", "google"],
+    r.add_argument("--tts", choices=["kokoro", "openai", "elevenlabs", "azure", "google", "edge"],
                    help="narration engine; a cloud choice sends scene text to that service and implies --audio "
                         "(default: TOKENREEL_TTS, else kokoro)")
-    r.add_argument("--voice", help="voice name or id for the chosen engine (default: TOKENREEL_TTS_VOICE, else the engine's own)")
+    r.add_argument("--voice", help="voice name or id for the chosen engine (default: TOKENREEL_TTS_VOICE, else the engine's own). "
+                        "Give several, comma separated, to alternate voices scene by scene (dialogue)")
+    r.add_argument("--caption-font", help="font for burned captions, e.g. 'Nirmala UI' for Telugu (default: Segoe UI)")
     r.add_argument("--align", action="store_true", help="exact word times via faster-whisper (needs --audio)")
     r.add_argument("--burn", action="store_true", help="burn captions into the video, highlighting each word as it is spoken")
     r.add_argument("--plain-captions", action="store_true", help="with --burn, use static captions without word highlighting")
@@ -108,7 +110,7 @@ def main(argv=None) -> int:
                               highlight=not a.plain_captions, broll=assigned,
                               music=a.music, music_volume=a.music_volume,
                               base_dir=os.path.dirname(os.path.abspath(a.file)),
-                              tts_engine=a.tts, voice=a.voice)
+                              tts_engine=a.tts, voice=a.voice, caption_font=a.caption_font)
         except CloudTTSError as e:
             print(f"tts: {e}", file=sys.stderr)
             return 2
