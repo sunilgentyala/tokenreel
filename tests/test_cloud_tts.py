@@ -65,7 +65,7 @@ def _http_error(code: int, body: bytes = b"", headers=None):
 
 
 def test_registry():
-    assert cloud_tts.names() == ["openai", "elevenlabs", "azure", "google"]
+    assert cloud_tts.names() == ["openai", "elevenlabs", "azure", "google", "edge"]
     with pytest.raises(ValueError, match="unknown cloud voice"):
         cloud_tts.get("nope")
 

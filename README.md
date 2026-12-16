@@ -129,6 +129,10 @@ tokenreel render examples/demo.md --tts openai --voice nova --align --burn
 | `elevenlabs` | `ELEVENLABS_API_KEY`; optional `TOKENREEL_ELEVENLABS_MODEL` (default `eleven_multilingual_v2`) | Rachel (`21m00Tcm4TlvDq8ikWAM`) | a voice id from your voice library |
 | `azure` | `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` (for example `eastus`) | `en-US-AvaMultilingualNeural` | any neural voice name |
 | `google` | `GOOGLE_TTS_API_KEY` (an API key restricted to Cloud Text-to-Speech) | `en-US-Neural2-F` | any voice name |
+| `edge` | no key; `pip install "tokenreel[edge]"` (the `edge-tts` package, which sends text to Microsoft's read-aloud service) | `en-US-AriaNeural` | a name such as `te-IN-ShrutiNeural` (female) or `te-IN-MohanNeural` (male); many languages |
+
+Dialogue and other languages: pass several voices to alternate them scene by scene, and a caption font that has the glyphs, for example
+`tokenreel render reel.md --tts edge --voice te-IN-ShrutiNeural,te-IN-MohanNeural --caption-font "Nirmala UI" --burn`.
 
 `TOKENREEL_TTS_VOICE` sets a default voice for whichever engine you use. `tokenreel doctor` shows
 which engine is chosen and which keys are still missing.
@@ -389,10 +393,27 @@ tracking in the tool. See [TELEMETRY.md](TELEMETRY.md).
 
 ## Status and roadmap
 
-Early alpha. Done: scene planning, flow diagrams, offline narration, opt-in cloud voices (OpenAI, ElevenLabs, Azure, Google), exact word timings,
+Early alpha. Done: scene planning, flow diagrams, offline narration, opt-in cloud voices (OpenAI, ElevenLabs, Azure, Google, Edge with Telugu and many other languages), alternating dialogue voices, caption fonts, exact word timings,
 burned-in captions with per-word highlighting, background music with ducking, optional b-roll, experimental local generative clips (Wan2.1 MLX), paper storyboards and research asset bundles.
-Next: CUDA, Wan2.2 and LTX generative backends, scene transitions, caption style presets and safe zones, math typesetting, architecture
+Next: an animated walkthrough mode (concept below), CUDA, Wan2.2 and LTX generative backends, scene transitions, caption style presets and safe zones, math typesetting, architecture
 diagrams, more voices and languages, a 16:9 layout. Vote with a thumbs-up on issues you want first.
+
+## Planned: animated walkthrough (concept, not built yet)
+
+An idea for a future mode that turns a README, architecture note or product tour into a guided,
+animated walkthrough instead of static cards:
+
+- **Guided camera:** a pan and zoom path that follows the explanation across a diagram, UI
+  screenshot or code file, with a moving cursor, spotlight and numbered callouts.
+- **Step reveal:** each step of a flow draws in as it is spoken, building on the existing `reveal` command.
+- **Character guide:** an optional mascot or two-character dialogue (for example a teacher and a
+  learner, or the husband and wife comedy style) with mouth shapes driven by the word timings
+  already produced by narration and `--align`.
+- **Still-to-scene:** comic panels or generated stills become scenes with their own voice per
+  character, as `--voice a,b` already does for dialogue.
+- **Same promises:** offline by default, no watermark, everything inside the hardened ffmpeg wrapper.
+
+Nothing here ships yet. Open an issue to say which piece you want first.
 
 ## Contributors
 
