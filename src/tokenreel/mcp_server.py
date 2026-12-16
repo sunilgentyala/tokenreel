@@ -5,7 +5,9 @@ narrated, captioned 1080x1920 video, all locally.
 
 Security: the client never supplies file paths. Output goes to TOKENREEL_OUT (default
 ~/tokenreel-output), one fresh subfolder per render, and the file name is restricted to a
-short allow-listed charset. Input size and scene count are capped. Everything runs offline.
+short allow-listed charset. Input size and scene count are capped. Everything runs offline,
+unless the operator sets TOKENREEL_TTS to a cloud voice: then narrated scene text goes to that
+service. The client cannot choose a cloud voice; only the server's environment can.
 """
 from __future__ import annotations
 
@@ -87,12 +89,18 @@ def _require_extras(narrate: bool, exact_timings: bool) -> None:
 
     need("PIL", "render")
     if narrate:
-        need("kokoro_onnx", "tts")
-        need("soundfile", "tts")
         from . import tts
 
-        if not tts.available():
-            raise RuntimeError(f"Kokoro model files not found in {tts.MODEL_DIR}; see the README")
+        engine = tts.engine_name()
+        if engine == tts.LOCAL:
+            need("kokoro_onnx", "tts")
+            need("soundfile", "tts")
+            if not tts.available():
+                raise RuntimeError(f"Kokoro model files not found in {tts.MODEL_DIR}; see the README")
+        elif not tts.available(engine):
+            from .cloud_tts import get
+
+            raise RuntimeError(f"the {engine} cloud voice needs {' and '.join(get(engine).missing())} set on the server")
     if exact_timings:
         need("faster_whisper", "align")
 
@@ -125,7 +133,8 @@ def render_video(
 ) -> dict:
     """Render text to an mp4 plus captions.srt inside the server's output folder.
 
-    narrate: offline Kokoro voiceover (needs the model files, see the README).
+    narrate: voiceover with the server's narration engine: offline Kokoro (needs the model
+    files, see the README) unless the operator configured a cloud voice.
     exact_timings: align word times with a local recognizer (needs narrate).
     burn_captions: draw captions into the video.
     highlight_words: with burn_captions, fill each word with an accent colour as it is spoken.
@@ -140,6 +149,7 @@ def render_video(
     if len(scenes) > MAX_SCENES:
         raise ValueError(f"too many scenes ({len(scenes)}, max {MAX_SCENES})")
     _require_extras(narrate, exact_timings)
+    from . import tts
     from .render import render
 
     workdir = _out_root() / f"{name}-{uuid.uuid4().hex[:8]}"
@@ -153,6 +163,7 @@ def render_video(
         "captions_relative": srt.relative_to(root).as_posix(),
         "scenes": len(scenes),
         "narrated": narrate,
+        "voice_engine": tts.engine_name() if narrate else None,
     }
 
 

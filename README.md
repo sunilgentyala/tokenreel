@@ -3,7 +3,8 @@
 # TokenReel
 
 **Write the script. Get a Short or Reel that animates your code, flows and math.**
-Runs on your machine, with native generative model capabilities. No watermark, no cloud TTS, no API keys.
+Runs on your machine, with native generative model capabilities. No watermark, no accounts, no API keys.
+Offline narration by default; cloud voices are there only if you opt in.
 
 [![CI](https://github.com/sunilgentyala/tokenreel/actions/workflows/ci.yml/badge.svg)](https://github.com/sunilgentyala/tokenreel/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/tokenreel)](https://pypi.org/project/tokenreel/)
@@ -12,7 +13,7 @@ Runs on your machine, with native generative model capabilities. No watermark, n
 
 <img src="assets/demo.gif" alt="TokenReel demo: text, flow, math and code scenes with burned-in captions" width="270">
 
-[Quick start](#quick-start) | [Generative models](#native-generative-model-capabilities-experimental) | [Why it is different](#why-tokenreel-is-different) | [Give feedback](#feedback-and-show-your-video)
+[Quick start](#quick-start) | [Cloud voices](#cloud-voices-optional) | [Generative models](#native-generative-model-capabilities-experimental) | [Why it is different](#why-tokenreel-is-different) | [Give feedback](#feedback-and-show-your-video)
 
 </div>
 
@@ -29,7 +30,7 @@ captions them for Shorts and Reels (1080x1920).
 | Fenced code blocks | **Code** panel with line numbers and syntax colors |
 | `![caption](img.png)` on its own line | **Image** scene: slow zoom, blurred fill, narrated caption |
 
-Plus offline narration, word-by-word highlighted captions, optional background music that ducks
+Plus offline narration (or an opt-in cloud voice), word-by-word highlighted captions, optional background music that ducks
 under the voice, and an MCP server so an AI agent can make the video for you.
 
 ## Modes: what works today and what does not
@@ -40,6 +41,7 @@ under the voice, and an MCP server so an AI agent can make the video for you.
 | **Code, flow and math to video** | Works | Fenced code, "first, then, finally" steps and equations get their own animated cards |
 | **Text to AI video (b-roll)** | Optional, you install the model | `--broll-gen wan-mlx` or `wan-cuda` uses a local Wan2.1 text-to-video model for prose backgrounds |
 | **Your clips to video** | Works | `--broll-dir my_clips` puts your own `.mp4` clips behind prose scenes |
+| **Cloud narration** | Works, opt-in | `--tts openai` (or `elevenlabs`, `azure`, `google`) with your own API key. Scene text goes to that service; the default stays offline |
 | **Text + music to video** | Works | `--music beat.mp3`, ducks under the narration |
 | **Image to video** | Works (pan and zoom) | Put `![caption](images/chart.png)` on its own line in your script. The image gets a slow zoom over a blurred fill, and the caption is narrated. AI image-to-video (Wan2.1 I2V) is planned as an optional backend; the MLX example's `img2video.py` needs a 14B model and about 39 GB of RAM, so it will stay optional |
 | **Audio to video** | Works | `tokenreel audio voice.mp3`: transcribes your own recording locally with faster-whisper, plans scenes from what you said, and times captions to the real words. Your audio stays the soundtrack |
@@ -58,8 +60,8 @@ explainer, where the point is the code, the pipeline or the equation on screen.
 | | TokenReel | Typical stock-footage generators |
 |---|---|---|
 | Shows your actual code, flow and math | Yes, drawn from your text | Rarely, footage is generic |
-| Where your script goes | Stays on your machine | Often sent to hosted LLM or TTS services |
-| Accounts and API keys | None | Often needed |
+| Where your script goes | Stays on your machine, unless you pick a cloud voice | Often sent to hosted LLM or TTS services |
+| Accounts and API keys | None by default (cloud voices use your own key) | Often needed |
 | Watermark | None | Varies by tool |
 | Install | `pip install tokenreel`, zero-dependency core | Larger stacks and web UIs |
 | Untrusted scripts | ffmpeg hardened (confined paths, file-only protocol, timeouts) | Usually not a design goal |
@@ -109,6 +111,48 @@ tokenreel render examples/demo.md --audio --align --burn
 
 Output goes to `build/` as `out.mp4` and `captions.srt`.
 
+## Cloud voices (optional)
+
+Kokoro runs offline and stays the default. If you would rather use a hosted voice, pick one with
+`--tts` (or `TOKENREEL_TTS`) and put your own API key in the environment. No extra package is
+needed: requests use the Python standard library.
+
+```bash
+pip install "tokenreel[render,align]"     # no Kokoro model files needed for a cloud voice
+export OPENAI_API_KEY=...                  # never commit keys; use your shell or a secrets manager
+tokenreel render examples/demo.md --tts openai --voice nova --align --burn
+```
+
+| `--tts` | Key and settings | Default voice | `--voice` takes |
+|---|---|---|---|
+| `openai` | `OPENAI_API_KEY`; optional `TOKENREEL_OPENAI_MODEL` (default `gpt-4o-mini-tts`) and `TOKENREEL_OPENAI_BASE_URL` (any compatible https API) | `alloy` | a voice name such as `nova` or `coral` |
+| `elevenlabs` | `ELEVENLABS_API_KEY`; optional `TOKENREEL_ELEVENLABS_MODEL` (default `eleven_multilingual_v2`) | Rachel (`21m00Tcm4TlvDq8ikWAM`) | a voice id from your voice library |
+| `azure` | `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` (for example `eastus`) | `en-US-AvaMultilingualNeural` | any neural voice name |
+| `google` | `GOOGLE_TTS_API_KEY` (an API key restricted to Cloud Text-to-Speech) | `en-US-Neural2-F` | any voice name |
+
+`TOKENREEL_TTS_VOICE` sets a default voice for whichever engine you use. `tokenreel doctor` shows
+which engine is chosen and which keys are still missing.
+
+What to know before you switch:
+
+- Each scene's spoken text is sent to the provider you chose, and their terms and pricing apply.
+  The CLI prints a one-line notice whenever a cloud voice is used. Nothing is sent otherwise.
+- Keys are read from the environment, sent only in request headers over https, and never
+  written to disk, URLs or error messages. Redirects are refused so a key is never replayed to
+  another host. Requests have a timeout, a response size cap and two retries on rate limits.
+- All providers return 24 kHz mono audio, so captions, `--align`, `--burn` and `--music` work
+  the same as with Kokoro.
+- The MCP server uses a cloud voice only when its operator sets `TOKENREEL_TTS`; an agent cannot
+  turn one on. A container started with `--network none` cannot reach a cloud voice.
+- Adding another service means subclassing `tokenreel.cloud_tts.Provider` and registering it in
+  `tokenreel.cloud_tts.PROVIDERS`.
+
+```python
+from tokenreel import cloud_tts
+
+seconds = cloud_tts.get("azure").synth("Caches keep hot data close.", "scene.wav", voice="en-GB-SoniaNeural")
+```
+
 ## Use it from an AI agent (MCP)
 
 TokenReel ships an [MCP](https://modelcontextprotocol.io) server, `tokenreel-mcp`, so an agent
@@ -154,7 +198,7 @@ claude mcp add tokenreel-sandbox -- docker run -i --rm --network none \
   ghcr.io/sunilgentyala/tokenreel:narrate
 ```
 
-`--network none` works: nothing needs the network at run time. Paths returned by
+`--network none` works: nothing needs the network at run time (unless you configure a cloud voice). Paths returned by
 `render_video` are inside the container, so use `video_relative` and `captions_relative`
 (relative to the mounted output folder).
 
@@ -300,7 +344,7 @@ The bundle contains a reviewable storyboard, source SHA-256, DOI candidates, emb
 text / Markdown
   -> sentence + scene segmentation (code, math, flow, text) and keywords
   -> spoken-form normalization (digits and symbols become words)
-  -> local TTS (kokoro-onnx)
+  -> TTS (local kokoro-onnx, or an opt-in cloud voice)
   -> word timings (faster-whisper, local; or a calibrated estimate)
   -> frames (Pillow) -> hardened ffmpeg -> mp4 + srt
 ```
@@ -330,6 +374,8 @@ tracking in the tool. See [TELEMETRY.md](TELEMETRY.md).
   timeout, and untrusted URLs never reach ffmpeg (see CVE-2023-6605 for why).
 - Run rendering in a container, ideally with gVisor, with no network and resource limits.
 - Releases ship a CycloneDX SBOM, build provenance attestations and Sigstore signatures.
+- Cloud voices are off by default. When you choose one, only the spoken scene text is sent, over
+  https, to that provider; API keys stay in the environment and redirects are refused.
 - Telemetry is off by default and opt-in only. See [TELEMETRY.md](TELEMETRY.md).
 - Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 
@@ -339,11 +385,11 @@ tracking in the tool. See [TELEMETRY.md](TELEMETRY.md).
   a paid company license for larger organizations, which would burden operators of a
   self-hosted tool.
 - The core installs with zero dependencies. NLP, TTS, alignment and rendering are optional
-  extras.
+  extras. Cloud voices use the standard library's HTTPS client, so they add no dependencies.
 
 ## Status and roadmap
 
-Early alpha. Done: scene planning, flow diagrams, offline narration, exact word timings,
+Early alpha. Done: scene planning, flow diagrams, offline narration, opt-in cloud voices (OpenAI, ElevenLabs, Azure, Google), exact word timings,
 burned-in captions with per-word highlighting, background music with ducking, optional b-roll, experimental local generative clips (Wan2.1 MLX), paper storyboards and research asset bundles.
 Next: CUDA, Wan2.2 and LTX generative backends, scene transitions, caption style presets and safe zones, math typesetting, architecture
 diagrams, more voices and languages, a 16:9 layout. Vote with a thumbs-up on issues you want first.

@@ -18,7 +18,11 @@ def main(argv=None) -> int:
     r = sub.add_parser("render", help="render a silent preview mp4 (needs Pillow and ffmpeg)")
     r.add_argument("file")
     r.add_argument("--out", default="build")
-    r.add_argument("--audio", action="store_true", help="narrate offline with Kokoro")
+    r.add_argument("--audio", action="store_true", help="narrate offline with Kokoro (or the voice --tts picks)")
+    r.add_argument("--tts", choices=["kokoro", "openai", "elevenlabs", "azure", "google"],
+                   help="narration engine; a cloud choice sends scene text to that service and implies --audio "
+                        "(default: TOKENREEL_TTS, else kokoro)")
+    r.add_argument("--voice", help="voice name or id for the chosen engine (default: TOKENREEL_TTS_VOICE, else the engine's own)")
     r.add_argument("--align", action="store_true", help="exact word times via faster-whisper (needs --audio)")
     r.add_argument("--burn", action="store_true", help="burn captions into the video, highlighting each word as it is spoken")
     r.add_argument("--plain-captions", action="store_true", help="with --burn, use static captions without word highlighting")
@@ -92,10 +96,25 @@ def main(argv=None) -> int:
         except b.BrollError as e:
             print(f"broll: {e}", file=sys.stderr)
             return 2
-        mp4, srt = render(scenes, a.out, audio=a.audio, align=a.align, burn=a.burn,
-                          highlight=not a.plain_captions, broll=assigned,
-                          music=a.music, music_volume=a.music_volume,
-                          base_dir=os.path.dirname(os.path.abspath(a.file)))
+        from . import tts
+        from .cloud_tts import CloudTTSError
+
+        audio = a.audio or bool(a.tts)
+        try:
+            if audio and tts.is_cloud(a.tts):
+                print(f"narrating with the {tts.engine_name(a.tts)} cloud voice: scene text is sent to that service",
+                      file=sys.stderr)
+            mp4, srt = render(scenes, a.out, audio=audio, align=a.align, burn=a.burn,
+                              highlight=not a.plain_captions, broll=assigned,
+                              music=a.music, music_volume=a.music_volume,
+                              base_dir=os.path.dirname(os.path.abspath(a.file)),
+                              tts_engine=a.tts, voice=a.voice)
+        except CloudTTSError as e:
+            print(f"tts: {e}", file=sys.stderr)
+            return 2
+        except ValueError as e:
+            print(f"render: {e}", file=sys.stderr)
+            return 2
         print(mp4, srt, sep="\n")
     elif a.cmd == "audio":
         from .audio2video import make

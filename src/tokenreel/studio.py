@@ -26,7 +26,7 @@ def launch():
 
     with gr.Blocks(title="TokenReel Studio") as app:
         script = gr.Textbox(label="Editable script", lines=10)
-        narrate = gr.Checkbox(label="Local narration")
+        narrate = gr.Checkbox(label="Narration (offline Kokoro unless TOKENREEL_TTS picks a cloud voice)")
         captions = gr.Checkbox(label="Burn captions", value=True)
         scene_json = gr.Code(label="Storyboard preview", language="json")
         video = gr.Video(label="Rendered video")
