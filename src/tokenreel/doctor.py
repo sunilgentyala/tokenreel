@@ -23,15 +23,35 @@ def checks() -> list[tuple[str, bool, str]]:
         ("narration (kokoro-onnx)", _mod("kokoro_onnx"), 'pip install "tokenreel[tts]"'),
         ("voice model files", (models / "kokoro-v1.0.onnx").is_file() and (models / "voices-v1.0.bin").is_file(),
          f"put kokoro-v1.0.onnx and voices-v1.0.bin in {models}"),
+        _cloud_voice(),
         ("word alignment (faster-whisper)", _mod("faster_whisper"), 'pip install "tokenreel[align]"'),
         ("AI b-roll: Wan2.1 checkout", bool(wan) and Path(wan).is_dir(),
          "optional; set TOKENREEL_WAN_DIR (" + ("wan-mlx fits this Mac" if apple else "wan-cuda needs an NVIDIA GPU; wan-mlx needs Apple Silicon") + ")"),
     ]
 
 
+def _cloud_voice() -> tuple[str, bool, str]:
+    """Optional row: which narration engine is chosen and, for a cloud voice, whether its keys are set."""
+    from . import cloud_tts
+
+    choice = os.environ.get("TOKENREEL_TTS", "").strip().lower()
+    if choice not in cloud_tts.PROVIDERS:
+        return ("cloud voice (optional)", False,
+                "off; set TOKENREEL_TTS to " + ", ".join(cloud_tts.names()) + " and its API key to narrate in the cloud")
+    missing = cloud_tts.get(choice).missing()
+    return (f"cloud voice: {choice}", not missing, "set " + " and ".join(missing))
+
+
+OPTIONAL = ("AI b-roll", "cloud voice (optional)")
+
+
 def report() -> int:
     bad = 0
-    for name, ok, hint in checks():
+    rows = checks()
+    # with a cloud voice chosen, the local Kokoro rows are no longer needed
+    optional = OPTIONAL + (("narration (kokoro-onnx)", "voice model files")
+                           if any(n.startswith("cloud voice: ") for n, _, _ in rows) else ())
+    for name, ok, hint in rows:
         print(f"[{'ok' if ok else '--'}] {name}" + ("" if ok else f"  -> {hint}"))
-        bad += 0 if ok or name.startswith("AI b-roll") else 1
+        bad += 0 if ok or name.startswith(optional) else 1
     return 0 if bad == 0 else 1

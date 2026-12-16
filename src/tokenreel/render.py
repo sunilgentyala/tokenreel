@@ -245,9 +245,11 @@ def _pad_narration(path: Path, duration: float) -> None:
 def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", audio: bool = False,
            align: bool = False, burn: bool = False, highlight: bool = True,
            broll: dict[int, Path] | None = None, music: str | Path | None = None, music_volume: float = 0.18,
-           base_dir: str | Path | None = None, timed: tuple[list[float], list, str] | None = None):
+           base_dir: str | Path | None = None, timed: tuple[list[float], list, str] | None = None,
+           tts_engine: str | None = None, voice: str | None = None):
     """Render scenes to mp4 and captions. With audio=True, narrate offline via Kokoro and
-    time scenes and captions to the real clip lengths. align=True refines word times with a local
+    time scenes and captions to the real clip lengths. tts_engine picks a cloud voice instead
+    (openai, elevenlabs, azure, google; default TOKENREEL_TTS, else kokoro) and voice its voice. align=True refines word times with a local
     recognizer (faster-whisper); burn=True renders captions into the video, with each word
     highlighted as it is spoken unless highlight=False. timed=(scene_durations, words, audio_name)
     uses your own recorded audio (already inside workdir) instead of narrating. Returns (mp4, srt)."""
@@ -265,6 +267,15 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
             raise ValueError("timed rendering requires one positive finite duration per scene")
         if voice_name not in {"voice.wav", "voice.mp3"}:
             raise ValueError("timed audio must be staged as voice.wav or voice.mp3")
+    engine = None
+    if audio and not timed:
+        from . import tts
+
+        engine = tts.engine_name(tts_engine)
+        if engine != tts.LOCAL and not tts.available(engine):
+            from .cloud_tts import CloudTTSError, get
+
+            raise CloudTTSError(f"{engine}: set {' and '.join(get(engine).missing())} to use this voice")
     work = Path(workdir).resolve()
     work.mkdir(parents=True, exist_ok=True)
     words, durs, wavs, t0 = [], [], [], 0.0
@@ -278,7 +289,7 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
             from . import tts
 
             wav = work / f"scene{i:03}.wav"
-            clip = tts.synth(spoken, wav)
+            clip = tts.synth(spoken, wav, voice=voice, engine=engine)
             wavs.append(wav.name)
             dur = max(3.5 if sc.kind == "image" else 1.5, clip + 0.35)
             ws = None

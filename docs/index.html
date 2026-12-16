@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TokenReel: turn text, code and math into captioned Shorts and Reels</title>
-<meta name="description" content="Write the script, get a vertical video that animates your code, flows and math. Runs on your machine. No watermark, no cloud TTS, no API keys.">
+<meta name="description" content="Write the script, get a vertical video that animates your code, flows and math. Runs on your machine. No watermark, no accounts, no API keys. Cloud voices are opt-in.">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -76,7 +76,7 @@ footer{padding:36px 0;border-top:1px solid var(--line);color:var(--mute);font-si
 <div class="hero">
   <div>
     <h1>Write the script. Get a <span>Short or Reel</span> that animates your code, flows and math.</h1>
-    <p class="lead">Runs on your machine. No watermark, no cloud TTS, no API keys. Your script never leaves the laptop.</p>
+    <p class="lead">Runs on your machine. No watermark, no accounts, no API keys. Your script stays on the laptop unless you opt in to a cloud voice.</p>
     <div class="cta"><a class="btn p" href="#start">Get started</a><a class="btn" href="#demo">Try the planner</a></div>
     <div class="install"><code id="cmd">pip install tokenreel</code><button id="copy" type="button">Copy</button></div>
   </div>
@@ -135,7 +135,7 @@ print(cache["user"])
     <tr><th></th><th>TokenReel</th><th>Typical stock-footage generators</th></tr>
     <tr><td>Shows your actual code, flow and math</td><td>Yes, drawn from your text</td><td>Rarely</td></tr>
     <tr><td>Where your script goes</td><td>Stays on your machine</td><td>Often sent to hosted services</td></tr>
-    <tr><td>Accounts and API keys</td><td>None</td><td>Often needed</td></tr>
+    <tr><td>Accounts and API keys</td><td>None by default</td><td>Often needed</td></tr>
     <tr><td>Watermark</td><td>None</td><td>Varies</td></tr>
     <tr><td>Untrusted scripts</td><td>Hardened ffmpeg</td><td>Usually not a design goal</td></tr>
   </table>
