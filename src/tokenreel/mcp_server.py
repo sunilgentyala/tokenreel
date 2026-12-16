@@ -27,7 +27,7 @@ except ImportError:  # mcp 1.x
     from mcp.server.fastmcp.exceptions import ToolError
 
 from . import __version__
-from .segment import plan
+from .segment import needs_files, plan
 from .timing import estimate_timings, to_srt
 
 MAX_CHARS = 20_000
@@ -60,8 +60,9 @@ def _friendly(fn):
 
 
 def _no_images(scenes: list) -> list:
-    if any(sc.kind == "image" for sc in scenes):
-        raise ValueError("image lines are not supported over MCP (clients cannot supply files); use the CLI")
+    if any(needs_files(sc) for sc in scenes):
+        raise ValueError("image lines and image walkthroughs are not supported over MCP (clients cannot supply files); "
+                         "use the CLI. Code walkthroughs work.")
     return scenes
 
 
@@ -130,6 +131,7 @@ def render_video(
     exact_timings: bool = False,
     burn_captions: bool = False,
     highlight_words: bool = True,
+    presenter: bool = False,
 ) -> dict:
     """Render text to an mp4 plus captions.srt inside the server's output folder.
 
@@ -138,6 +140,9 @@ def render_video(
     exact_timings: align word times with a local recognizer (needs narrate).
     burn_captions: draw captions into the video.
     highlight_words: with burn_captions, fill each word with an accent colour as it is spoken.
+    presenter: add the built-in talking presenter, its mouth synced to the narration (offline).
+    A ```walkthrough block with code, a --- line and steps like "[2-3] text" becomes an animated
+    code walkthrough (camera, spotlight, cursor).
     Returns the output paths. Requires ffmpeg and the render extra."""
     if not _NAME.fullmatch(name):
         raise ValueError("name must be 1-40 characters of letters, digits, '-' or '_'")
@@ -153,7 +158,8 @@ def render_video(
     from .render import render
 
     workdir = _out_root() / f"{name}-{uuid.uuid4().hex[:8]}"
-    mp4, srt = render(scenes, workdir, f"{name}.mp4", audio=narrate, align=exact_timings, burn=burn_captions, highlight=highlight_words)
+    mp4, srt = render(scenes, workdir, f"{name}.mp4", audio=narrate, align=exact_timings, burn=burn_captions,
+                      highlight=highlight_words, presenter="builtin" if presenter else None)
     root = _out_root()
     return {
         "video": str(mp4),
@@ -164,6 +170,7 @@ def render_video(
         "scenes": len(scenes),
         "narrated": narrate,
         "voice_engine": tts.engine_name() if narrate else None,
+        "presenter": presenter,
     }
 
 

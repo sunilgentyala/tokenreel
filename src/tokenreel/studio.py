@@ -2,7 +2,7 @@
 from pathlib import Path
 from tempfile import mkdtemp
 
-from .segment import plan
+from .segment import needs_files, plan
 
 
 def launch():
@@ -18,7 +18,7 @@ def launch():
         if not script.strip() or len(script) > 20000:
             raise ValueError("enter 1-20000 characters")
         scenes = plan(script)
-        if len(scenes) > 40 or any(s.kind == "image" for s in scenes):
+        if len(scenes) > 40 or any(needs_files(s) for s in scenes):
             raise ValueError("use at most 40 text/code/math/flow scenes")
         root = Path(mkdtemp(prefix="tokenreel-studio-"))
         video, _ = render(scenes, root, audio=narrate, burn=captions)

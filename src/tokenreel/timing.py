@@ -65,7 +65,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Karaoke,{font},{size},{done},{todo},&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,5,0,2,80,80,{margin},1
+Style: Karaoke,{font},{size},{done},{todo},&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,5,0,2,{left},{right},{margin},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -80,10 +80,13 @@ def to_ass(
     margin_v: int = 400,
     done: str = "&H0024BFFB",
     todo: str = "&H00FFFFFF",
+    margin_l: int = 80,
+    margin_r: int = 80,
 ) -> str:
     """Karaoke captions: each word fills with the `done` colour (ASS is BGR, default amber)
-    exactly while it is spoken. Positions are real pixels on a 1080x1920 canvas."""
-    out = [_ASS_HEAD.format(font=font, size=size, margin=margin_v, done=done, todo=todo)]
+    exactly while it is spoken. Positions are real pixels on a 1080x1920 canvas; margin_l and
+    margin_r keep captions clear of a presenter in a corner."""
+    out = [_ASS_HEAD.format(font=font, size=size, margin=margin_v, done=done, todo=todo, left=margin_l, right=margin_r)]
     for i in range(0, len(words), per_cue):
         chunk = words[i : i + per_cue]
         start = chunk[0].start

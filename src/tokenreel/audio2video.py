@@ -79,8 +79,10 @@ def scenes_from_words(words: list[Word], total: float) -> tuple[list[Scene], lis
 
 def make(src: str | Path, workdir: str | Path, language: str | None = "en", out_name: str = "out.mp4",
          burn: bool = True, highlight: bool = True, music: str | Path | None = None,
-         music_volume: float = 0.12):
-    """Transcribe src and render a captioned vertical video. Returns (mp4, srt)."""
+         music_volume: float = 0.12, presenter: str | None = None, lipsync: str = "auto",
+         presenter_side: str = "right"):
+    """Transcribe src and render a captioned vertical video. presenter adds a talking presenter
+    lip synced to your recording (see tokenreel.lipsync). Returns (mp4, srt)."""
     from . import align
     from .render import render
 
@@ -94,4 +96,5 @@ def make(src: str | Path, workdir: str | Path, language: str | None = "en", out_
         raise ValueError("no speech was recognized in the audio")
     scenes, durs = scenes_from_words(words, total)
     return render(scenes, work, out_name, burn=burn, highlight=highlight, music=music,
-                  music_volume=music_volume, timed=(durs, words, voice))
+                  music_volume=music_volume, timed=(durs, words, voice), presenter=presenter,
+                  lipsync=lipsync, presenter_side=presenter_side)

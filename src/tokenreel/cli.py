@@ -7,6 +7,16 @@ from . import __version__
 from .segment import plan
 
 
+def _presenter_args(p) -> None:
+    p.add_argument("--presenter", nargs="?", const="builtin", metavar="FOLDER",
+                   help="add a talking presenter whose mouth follows the narration; alone it uses the built-in "
+                        "guide, or give a folder of mouth images named A.png ... F.png (optional G, H, X)")
+    p.add_argument("--lipsync", choices=["auto", "words", "rhubarb"], default="auto",
+                   help="mouth shapes from word timings (words), from the audio with Rhubarb Lip Sync (rhubarb), "
+                        "or rhubarb when installed (auto, default)")
+    p.add_argument("--presenter-side", choices=["right", "left"], default="right")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="tokenreel")
     ap.add_argument("--version", action="version", version=__version__)
@@ -34,6 +44,7 @@ def main(argv=None) -> int:
     r.add_argument("--broll-max", type=int, default=3, help="max generated clips per render (default 3)")
     r.add_argument("--music", help="background music (.mp3 or .wav, your own or royalty free); ducks under narration")
     r.add_argument("--music-volume", type=float, default=0.18, help="music level 0-1 (default 0.18)")
+    _presenter_args(r)
     v = sub.add_parser("audio", help="audio to video: transcribe your own .mp3/.wav locally and render captioned scenes")
     v.add_argument("file", help="voiceover or podcast clip (.mp3 or .wav, up to 10 minutes)")
     v.add_argument("--out", default="build")
@@ -42,6 +53,15 @@ def main(argv=None) -> int:
     v.add_argument("--plain-captions", action="store_true")
     v.add_argument("--music", help="background music (.mp3 or .wav) that ducks under your voice")
     v.add_argument("--music-volume", type=float, default=0.12)
+    _presenter_args(v)
+    ls = sub.add_parser("lipsync", help="make a talking presenter clip from your own recording (offline)")
+    ls.add_argument("file", help="voice recording (.wav or .mp3, up to 10 minutes)")
+    ls.add_argument("--out", required=True, help="new .mp4 file")
+    ls.add_argument("--text", help="script file; improves Rhubarb, and gives timings when faster-whisper is not installed")
+    ls.add_argument("--presenter", default="builtin", help="'builtin' (default) or a folder of mouth images A.png ... F.png")
+    ls.add_argument("--lipsync", choices=["auto", "words", "rhubarb"], default="auto")
+    ls.add_argument("--size", type=int, default=720, help="square size in pixels (default 720)")
+    ls.add_argument("--background", default="00b140", help="background colour, hex (default 00b140, chroma green)")
     tr = sub.add_parser("transcribe", help="transcribe audio locally without rendering video")
     tr.add_argument("file")
     tr.add_argument("--language", default="en")
@@ -110,7 +130,8 @@ def main(argv=None) -> int:
                               highlight=not a.plain_captions, broll=assigned,
                               music=a.music, music_volume=a.music_volume,
                               base_dir=os.path.dirname(os.path.abspath(a.file)),
-                              tts_engine=a.tts, voice=a.voice, caption_font=a.caption_font)
+                              tts_engine=a.tts, voice=a.voice, caption_font=a.caption_font,
+                              presenter=a.presenter, lipsync=a.lipsync, presenter_side=a.presenter_side)
         except CloudTTSError as e:
             print(f"tts: {e}", file=sys.stderr)
             return 2
@@ -123,11 +144,25 @@ def main(argv=None) -> int:
 
         try:
             mp4, srt = make(a.file, a.out, None if a.language == "auto" else a.language, burn=not a.no_burn,
-                            highlight=not a.plain_captions, music=a.music, music_volume=a.music_volume)
+                            highlight=not a.plain_captions, music=a.music, music_volume=a.music_volume,
+                            presenter=a.presenter, lipsync=a.lipsync, presenter_side=a.presenter_side)
         except (ValueError, ImportError) as e:
             print(f"audio: {e}", file=sys.stderr)
             return 2
         print(mp4, srt, sep="\n")
+    elif a.cmd == "lipsync":
+        from pathlib import Path
+        from subprocess import SubprocessError
+
+        from .lipsync import make_clip
+
+        try:
+            text = Path(a.text).read_text(encoding="utf-8") if a.text else ""
+            print(make_clip(a.file, a.out, text=text, presenter=a.presenter, mode=a.lipsync, size=a.size,
+                            background=a.background))
+        except (ValueError, ImportError, OSError, SubprocessError) as e:
+            print(f"lipsync: {e}", file=sys.stderr)
+            return 2
     elif a.cmd == "transcribe":
         from pathlib import Path
         from subprocess import SubprocessError
