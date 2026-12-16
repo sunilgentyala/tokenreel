@@ -40,3 +40,36 @@ def build_cmd(inputs: list[str | Path], output: str | Path, root: str | Path, ex
 def run(cmd: list[str], timeout: int = 300, cwd: str | Path | None = None) -> subprocess.CompletedProcess:
     # list args, no shell, hard timeout
     return subprocess.run(cmd, check=True, capture_output=True, timeout=timeout, shell=False, cwd=cwd)
+
+
+def run_frames(cmd: list[str], frames, timeout: int = 900, cwd: str | Path | None = None) -> None:
+    """Run ffmpeg reading raw frames from stdin (walkthrough camera moves).
+
+    Only the stdin pipe is whitelisted for that input (``-protocol_whitelist pipe -i pipe:0``),
+    so no URL or file name from a script can reach it. Same list arguments, no shell and a
+    hard deadline as run()."""
+    import tempfile
+    import time
+
+    if "pipe:0" not in cmd or cmd[cmd.index("pipe:0") - 1] != "-i":
+        raise ValueError("run_frames needs an '-i pipe:0' input")
+    deadline = time.monotonic() + timeout
+    with tempfile.TemporaryFile() as err:
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=err,
+                                shell=False, cwd=cwd)
+        try:
+            for frame in frames:
+                if time.monotonic() > deadline:
+                    raise subprocess.TimeoutExpired(cmd, timeout)
+                proc.stdin.write(frame)
+            proc.stdin.close()
+            code = proc.wait(timeout=max(1.0, deadline - time.monotonic()))
+        except BrokenPipeError:
+            code = proc.wait(timeout=30)
+        except BaseException:
+            proc.kill()
+            proc.wait()
+            raise
+        if code:
+            err.seek(0)
+            raise subprocess.CalledProcessError(code, cmd, stderr=err.read()[-4000:])

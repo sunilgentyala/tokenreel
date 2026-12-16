@@ -9,7 +9,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-_FENCE = re.compile(r"```(\w*)\n(.*?)```", re.DOTALL)
+# info string: a language word, optionally followed by an argument (walkthrough blocks use it)
+_FENCE = re.compile(r"```(\w*)(?:[ \t]+([^\n`]*))?\n(.*?)```", re.DOTALL)
 _SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9])")
 _WORD = re.compile(r"[A-Za-z][A-Za-z0-9_\-]{2,}")
 _STOP = frozenset(
@@ -22,12 +23,23 @@ _FLOW = re.compile(r"\b(then|next|after that|finally|first|second|step \d+)\b", 
 
 @dataclass
 class Scene:
-    kind: str  # "code" | "math" | "flow" | "text"
+    kind: str  # "code" | "math" | "flow" | "text" | "image" | "walk"
     text: str
     keywords: list[str] = field(default_factory=list)
     lang: str = ""
     steps: list[str] = field(default_factory=list)
     src: str = ""  # image scenes: relative file name from a Markdown image line
+    # walkthrough steps (kind "walk"): one scene per step, consecutive scenes share src or code
+    box: list[float] = field(default_factory=list)  # image target in percent: x, y, w, h
+    lines: list[int] = field(default_factory=list)  # code target: first and last line, 1-based
+    code: str = ""  # code walkthrough body
+    step: int = 0  # 1-based step number inside its walkthrough
+    of: int = 0  # number of steps in that walkthrough
+
+
+def needs_files(scene: Scene) -> bool:
+    """True for scenes that read a file next to the script (images, image walkthroughs)."""
+    return scene.kind == "image" or (scene.kind == "walk" and bool(scene.src))
 
 
 def keywords(text: str, k: int = 4) -> list[str]:
@@ -49,7 +61,13 @@ def plan(text: str, max_chars: int = 220) -> list[Scene]:
     pos = 0
     for m in _FENCE.finditer(text):
         scenes += _prose(text[pos : m.start()], max_chars)
-        scenes.append(Scene("code", m.group(2).rstrip(), keywords(m.group(2)), m.group(1)))
+        lang, arg, body = m.group(1), (m.group(2) or "").strip(), m.group(3)
+        if lang == "walkthrough":
+            from .walkthrough import parse
+
+            scenes += parse(arg, body)
+        else:
+            scenes.append(Scene("code", body.rstrip(), keywords(body), lang))
         pos = m.end()
     scenes += _prose(text[pos:], max_chars)
     return scenes

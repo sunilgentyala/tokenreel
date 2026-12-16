@@ -242,17 +242,45 @@ def _pad_narration(path: Path, duration: float) -> None:
         dst.writeframes(frames + sample * params.nchannels * missing)
 
 
+PRESENTER_SIZE = 320
+
+
+def _min_dur(sc: Scene) -> float:
+    """Shortest a scene may last: images need time to zoom, walkthrough steps to move the camera."""
+    return {"image": 3.5, "walk": 2.4}.get(sc.kind, 1.5)
+
+
+def _presenter_track(presenter: str, mode: str, mouth: list, words: list, total: float, work: Path,
+                     timed: tuple | None) -> str:
+    """Mouth timeline for the whole video as an ffmpeg concat list of presenter images."""
+    from . import lipsync as lips
+
+    cues = mouth
+    if mode == "rhubarb" and timed:
+        speech = work / "speech16k.wav"  # audio2video leaves a wav copy of your recording here
+        cues = lips.rhubarb_cues(speech, " ".join(w.text for w in words)) if speech.is_file() else []
+    if mode == "words" or not cues:
+        cues = lips.cues_from_words(words, total)
+    sprites = None if presenter == "builtin" else lips.load_sprites(presenter, PRESENTER_SIZE)
+    return lips.write_track(lips.stitch(cues, total), total, work, sprites, PRESENTER_SIZE)
+
+
 def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", audio: bool = False,
            align: bool = False, burn: bool = False, highlight: bool = True,
            broll: dict[int, Path] | None = None, music: str | Path | None = None, music_volume: float = 0.18,
            base_dir: str | Path | None = None, timed: tuple[list[float], list, str] | None = None,
-           tts_engine: str | None = None, voice: str | None = None, caption_font: str | None = None):
+           tts_engine: str | None = None, voice: str | None = None, caption_font: str | None = None,
+           presenter: str | None = None, lipsync: str = "auto", presenter_side: str = "right"):
     """Render scenes to mp4 and captions. With audio=True, narrate offline via Kokoro and
     time scenes and captions to the real clip lengths. tts_engine picks a cloud voice instead
     (openai, elevenlabs, azure, google; default TOKENREEL_TTS, else kokoro) and voice its voice (comma separated voices alternate per scene); caption_font sets the burned caption font. align=True refines word times with a local
     recognizer (faster-whisper); burn=True renders captions into the video, with each word
     highlighted as it is spoken unless highlight=False. timed=(scene_durations, words, audio_name)
-    uses your own recorded audio (already inside workdir) instead of narrating. Returns (mp4, srt)."""
+    uses your own recorded audio (already inside workdir) instead of narrating. presenter adds a
+    talking presenter whose mouth follows the narration: "builtin" for the drawn guide, or a folder
+    of mouth images named A.png ... F.png (optional G, H, X); lipsync picks where mouth shapes come
+    from (auto, words or rhubarb, see tokenreel.lipsync). Walkthrough scenes (kind "walk") get an
+    animated camera, spotlight and cursor. Returns (mp4, srt)."""
     from .timing import spoken_form, to_ass, to_srt
 
     if not scenes or any(not sc.text.strip() for sc in scenes):
@@ -277,9 +305,18 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
 
             raise CloudTTSError(f"{engine}: set {' and '.join(get(engine).missing())} to use this voice")
     voices = [v.strip() for v in (voice or "").split(",") if v.strip()]  # several voices alternate per scene
+    mouth_mode = None
+    if presenter:
+        from . import lipsync as lips
+
+        mouth_mode = lips.resolve_mode(lipsync)
+        lips.presenter_position(PRESENTER_SIZE, presenter_side)  # validates the side early
+        if presenter != "builtin" and not Path(presenter).is_dir():
+            raise ValueError(f"presenter must be 'builtin' or a folder of mouth images: {presenter}")
     work = Path(workdir).resolve()
     work.mkdir(parents=True, exist_ok=True)
     words, durs, wavs, t0 = [], [], [], 0.0
+    mouth: list = []  # rhubarb cues, when that mode is used
     if timed:
         durs, words, voice = timed
         audio = True
@@ -292,7 +329,7 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
             wav = work / f"scene{i:03}.wav"
             clip = tts.synth(spoken, wav, voice=voices[i % len(voices)] if voices else None, engine=engine)
             wavs.append(wav.name)
-            dur = max(3.5 if sc.kind == "image" else 1.5, clip + 0.35)
+            dur = max(_min_dur(sc), clip + 0.35)
             ws = None
             if align:
                 from . import align as aligner
@@ -300,20 +337,33 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
                 ws = aligner.align(wav, spoken.split(), offset=t0)
             words += ws or tts.calibrated_words(spoken, clip, offset=t0)
             _pad_narration(wav, dur)
+            if mouth_mode == "rhubarb":
+                mouth += lips.rhubarb_cues(wav, spoken, offset=t0)
         else:
             ws = estimate_timings(spoken, offset=t0)
-            dur = max(3.5 if sc.kind == "image" else 1.5, ws[-1].end - t0)
+            dur = max(_min_dur(sc), ws[-1].end - t0)
             words += ws
         durs.append(dur)
         t0 += dur
     lines = []
     broll = broll or {}
-    use_seg = bool(broll) or any(sc.kind == "image" for sc in scenes)
+    use_seg = bool(broll) or any(sc.kind in ("image", "walk") for sc in scenes)
     if broll:
         from .broll import stage
+    walks: dict[int, object] = {}
+    if any(sc.kind == "walk" for sc in scenes):
+        from .walkthrough import Walk, groups
+
+        walk_of = groups(scenes)
 
     for i, (sc, dur) in enumerate(zip(scenes, durs)):
         name = f"scene{i:03}.png"
+        if sc.kind == "walk":
+            first, k = walk_of[i]
+            if first not in walks:
+                walks[first] = Walk(scenes[first:first + sc.of], base_dir, work, first)
+            lines.append(f"file '{walks[first].segment(work, i, k, sc, dur, i, len(scenes))}'")
+            continue
         draw_scene(sc, work / name, i, len(scenes), overlay=i in broll)
         if sc.kind == "image":
             if base_dir is None:
@@ -329,27 +379,14 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
     (work / "list.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-y", "-protocol_whitelist", "file",
            "-f", "concat", "-safe", "1", "-i", str(work / "list.txt")]
+    n_in, a_idx, m_idx, p_idx = 1, None, None, None
     if timed:
-        cmd += ["-protocol_whitelist", "file", "-i", voice, "-c:a", "aac", "-shortest"]
+        cmd += ["-protocol_whitelist", "file", "-i", voice]
+        a_idx, n_in = n_in, n_in + 1
     elif audio:
-        alines = []
-        for wav in wavs:
-            alines.append(f"file '{wav}'")
-        (work / "alist.txt").write_text("\n".join(alines) + "\n", encoding="utf-8")
-        cmd += ["-protocol_whitelist", "file", "-f", "concat", "-safe", "1", "-i", str(work / "alist.txt"),
-                "-c:a", "aac", "-shortest"]
-    srt = work / "captions.srt"
-    srt.write_text(to_srt(words), encoding="utf-8")
-    vf = "format=yuv420p"
-    if burn and highlight:
-        # per-word karaoke fill; relative name + cwd=work keeps ffmpeg inside the workdir
-        (work / "captions.ass").write_text(to_ass(words, font=caption_font) if caption_font else to_ass(words), encoding="utf-8")
-        # fps first: scene images arrive as one frame per scene, and subtitles are only drawn on
-        # frames the filter actually receives, so without this they would freeze for a whole scene
-        vf = "fps=30,ass=captions.ass,format=yuv420p"
-    elif burn:
-        style = "FontName=Segoe UI,Bold=1,Fontsize=9,Outline=1,Shadow=0,MarginV=60,Alignment=2"
-        vf = f"fps=30,subtitles=captions.srt:original_size=1080x1920:force_style='{style}',format=yuv420p"
+        (work / "alist.txt").write_text("".join(f"file '{wav}'\n" for wav in wavs), encoding="utf-8")
+        cmd += ["-protocol_whitelist", "file", "-f", "concat", "-safe", "1", "-i", str(work / "alist.txt")]
+        a_idx, n_in = n_in, n_in + 1
     if music:
         src = Path(music)
         if src.suffix.lower() not in (".mp3", ".wav"):
@@ -357,22 +394,53 @@ def render(scenes: list[Scene], workdir: str | Path, out_name: str = "out.mp4", 
         if not 0 < music_volume <= 1:
             raise ValueError("music_volume must be between 0 and 1")
         shutil.copyfile(src, work / f"music{src.suffix.lower()}")
-        m_idx = 2 if audio else 1
         cmd += ["-protocol_whitelist", "file", "-stream_loop", "-1", "-i", f"music{src.suffix.lower()}"]
-        if audio:
-            # music sits under the voice and ducks while it speaks (sidechain compression)
-            af = (f"[1:a]asplit[v1][v2];[{m_idx}:a]volume={music_volume}[m];"
-                  "[m][v2]sidechaincompress=threshold=0.04:ratio=10:attack=20:release=500[duck];"
-                  "[v1][duck]amix=inputs=2:duration=first:normalize=0[a]")
-        else:
-            af = f"[{m_idx}:a]volume={music_volume}[a]"
-        cmd += ["-filter_complex", f"[0:v]{vf}[v];{af}", "-map", "[v]", "-map", "[a]"]
-        if not audio:
-            cmd += ["-c:a", "aac"]
-        if "-shortest" not in cmd:
-            cmd += ["-shortest"]
-        cmd += ["-r", "30", out_name]
+        m_idx, n_in = n_in, n_in + 1
+    margins = {}
+    if presenter:
+        track = _presenter_track(presenter, mouth_mode, mouth, words, sum(durs), work, timed)
+        cmd += ["-protocol_whitelist", "file", "-f", "concat", "-safe", "1", "-i", track]
+        p_idx, n_in = n_in, n_in + 1
+        # keep captions clear of the presenter
+        margins = {"margin_r" if presenter_side == "right" else "margin_l": PRESENTER_SIZE + 80}
+    srt = work / "captions.srt"
+    srt.write_text(to_srt(words), encoding="utf-8")
+    vf = "format=yuv420p"
+    if burn and highlight:
+        # per-word karaoke fill; relative name + cwd=work keeps ffmpeg inside the workdir
+        (work / "captions.ass").write_text(to_ass(words, **({"font": caption_font} if caption_font else {}), **margins),
+                                           encoding="utf-8")
+        # fps first: scene images arrive as one frame per scene, and subtitles are only drawn on
+        # frames the filter actually receives, so without this they would freeze for a whole scene
+        vf = "fps=30,ass=captions.ass,format=yuv420p"
+    elif burn:
+        side = (f",MarginR={margins['margin_r']}" if "margin_r" in margins else
+                f",MarginL={margins['margin_l']}" if margins else "")
+        style = "FontName=Segoe UI,Bold=1,Fontsize=9,Outline=1,Shadow=0,MarginV=60,Alignment=2" + side
+        vf = f"fps=30,subtitles=captions.srt:original_size=1080x1920:force_style='{style}',format=yuv420p"
+    if p_idx is not None:
+        from .lipsync import presenter_position
+
+        x, y = presenter_position(PRESENTER_SIZE, presenter_side)
+        vchain = (f"[0:v]fps=30[base];[{p_idx}:v]fps=30,format=rgba[pres];"
+                  f"[base][pres]overlay={x}:{y}:format=auto:eof_action=repeat,{vf}[v]")
     else:
-        cmd += ["-vf", vf, "-r", "30", out_name]
+        vchain = f"[0:v]{vf}[v]"
+    af = None
+    if m_idx is not None and a_idx is not None:
+        # music sits under the voice and ducks while it speaks (sidechain compression)
+        af = (f"[{a_idx}:a]asplit[v1][v2];[{m_idx}:a]volume={music_volume}[m];"
+              "[m][v2]sidechaincompress=threshold=0.04:ratio=10:attack=20:release=500[duck];"
+              "[v1][duck]amix=inputs=2:duration=first:normalize=0[a]")
+    elif m_idx is not None:
+        af = f"[{m_idx}:a]volume={music_volume}[a]"
+    cmd += ["-filter_complex", vchain + (";" + af if af else ""), "-map", "[v]"]
+    if af:
+        cmd += ["-map", "[a]"]
+    elif a_idx is not None:
+        cmd += ["-map", f"{a_idx}:a"]
+    if af or a_idx is not None:
+        cmd += ["-c:a", "aac", "-shortest"]
+    cmd += ["-r", "30", out_name]
     run(cmd, cwd=work)
     return work / out_name, srt

@@ -43,6 +43,9 @@ under the voice, and an MCP server so an AI agent can make the video for you.
 | **Your clips to video** | Works | `--broll-dir my_clips` puts your own `.mp4` clips behind prose scenes |
 | **Cloud narration** | Works, opt-in | `--tts openai` (or `elevenlabs`, `azure`, `google`) with your own API key. Scene text goes to that service; the default stays offline |
 | **Text + music to video** | Works | `--music beat.mp3`, ducks under the narration |
+| **Animated walkthrough** | Works | A ` ```walkthrough ` block over a diagram, screenshot or code: the camera glides and zooms to each step with a cursor, spotlight and numbered callout while the step is narrated. See [Animated walkthrough](#animated-walkthrough) |
+| **Talking presenter (lip sync)** | Works | `--presenter` adds a guide whose mouth follows the narration. Mouth shapes come from the word timings, or from the audio with [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) if you install it. `tokenreel lipsync voice.wav` makes a standalone talking clip. See [Talking presenter](#talking-presenter-and-lip-sync) |
+| **Photo-real talking face** | Not built | Needs a GPU model such as LatentSync or MuseTalk. See [Credits and research](#credits-and-research) for why it is not in yet |
 | **Image to video** | Works (pan and zoom) | Put `![caption](images/chart.png)` on its own line in your script. The image gets a slow zoom over a blurred fill, and the caption is narrated. AI image-to-video (Wan2.1 I2V) is planned as an optional backend; the MLX example's `img2video.py` needs a 14B model and about 39 GB of RAM, so it will stay optional |
 | **Audio to video** | Works | `tokenreel audio voice.mp3`: transcribes your own recording locally with faster-whisper, plans scenes from what you said, and times captions to the real words. Your audio stays the soundtrack |
 | **Native generative models (full-frame AI clips)** | Experimental, you install the model | `tokenreel generate "prompt"` and `tokenreel animate "prompt" --image ref.png` run a local Wan2.1 MLX model (Apple Silicon). CUDA, Wan2.2 and LTX are not yet implemented |
@@ -226,6 +229,104 @@ Images must be `.png` or `.jpg` inside the script's folder (no absolute paths, n
 re-encoded to a clean PNG before ffmpeg sees it, which drops metadata and rejects files that are not
 real images. The MCP server does not accept image lines, because agents cannot supply files.
 
+## Animated walkthrough
+
+Turn a diagram, a UI screenshot or a piece of code into a guided tour. Each step gets its own
+narration; the camera glides and zooms to the part being explained, a cursor moves there and
+clicks, everything else dims, and a numbered callout marks the spot.
+
+<div align="center">
+<img src="assets/demo_walkthrough.gif" alt="Walkthrough over an architecture diagram: the camera zooms to each box in turn, with a cursor, spotlight and numbered callout, and a talking guide in the corner" width="270">
+</div>
+
+Over an image, give each step a box in percent of the image (left, top, width, height). A step
+with no box shows the whole picture:
+
+````markdown
+```walkthrough images/architecture.png
+Here is the whole system at a glance.
+[2, 36, 22, 24] Requests start at the client.
+[28, 36, 23, 24] The load balancer spreads them across the app servers.
+[80, 22, 18, 56] Hot reads come from the cache, the rest from the database.
+```
+````
+
+Over code, put the code first, then a `---` line, then one step per line with the lines to
+highlight (`[3]`, `[3-5]` or `lines 3-5`):
+
+````markdown
+```walkthrough python
+def get(key):
+    value = cache.get(key)
+    if value is not None:
+        return value
+    return db.read(key)
+---
+[2-4] A hit is served straight from memory.
+[5] A miss falls through to the database.
+```
+````
+
+```bash
+tokenreel render examples/walkthrough.md --burn
+```
+
+- Up to 12 steps per walkthrough; boxes are clamped to the image and the zoom is capped at 3x.
+- Images follow the same rules as image scenes: `.png` or `.jpg` inside the script's folder,
+  up to 25 MB. A walkthrough block with no steps after `---` is an ordinary code card.
+- The MCP server takes code walkthroughs; image walkthroughs need files, so they are
+  CLI only, like image scenes.
+- Frames are drawn with Pillow and streamed to ffmpeg over a pipe (`-protocol_whitelist pipe`),
+  so nothing extra is installed and no frame files pile up on disk.
+
+## Talking presenter and lip sync
+
+`--presenter` puts a small guide in the corner whose mouth moves with the narration. It works
+with `render` and `audio`, offline:
+
+```bash
+tokenreel render script.md --audio --presenter --burn          # built-in guide
+tokenreel render script.md --audio --presenter my_mouths/      # your own artwork
+tokenreel audio voice.mp3 --presenter --presenter-side left
+```
+
+Mouth shapes use the nine-shape set popularised by Rhubarb Lip Sync (A to F, plus optional G, H
+and X), which goes back to the classic Hanna-Barbera and Preston Blair mouth charts:
+
+| Shape | Sound | Shape | Sound |
+|---|---|---|---|
+| A | closed: M, B, P | F | rounded: OO, W, Q |
+| B | slightly open: most consonants, EE | G | F, V (teeth on lip) |
+| C | open: EH, AE | H | long L |
+| D | wide open: AA | X | rest, between words |
+| E | slightly rounded: AO, ER | | |
+
+Where the shapes come from (`--lipsync`):
+
+- `words`: built in. Each word's letters are mapped to shapes and spread over the word's
+  timing from narration or `--align`. Pauses rest the mouth. Fast, no install.
+- `rhubarb`: runs [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) (MIT, CPU)
+  on each scene's audio, with the scene text as a hint. Better sync, especially for recorded
+  voices. Install it from its releases page and put `rhubarb` on your PATH, or set
+  `TOKENREEL_RHUBARB=/path/to/rhubarb`. `tokenreel doctor` shows whether it was found.
+- `auto` (default): Rhubarb when installed, otherwise `words`.
+
+Your own character: a folder with `A.png` to `F.png` (transparent PNG, up to 5 MB each), and
+optionally `G.png`, `H.png` and `X.png`. Missing extended shapes fall back to B, C and A. The
+images are re-encoded on load, so metadata is dropped and non-images are refused.
+
+A standalone talking clip, for example to lay over a screen recording in your editor:
+
+```bash
+tokenreel lipsync voice.wav --out talk.mp4 --text script.txt
+```
+
+It renders a square clip on chroma green (`--background 00b140`, `--size 720`) with your voice
+as the soundtrack. Word timings come from faster-whisper when installed, otherwise from
+`--text`.
+
+When a presenter is on, captions move aside so they do not run under the guide.
+
 ## Audio to video
 
 Already recorded a voiceover or a podcast clip? Skip the script.
@@ -350,7 +451,9 @@ text / Markdown
   -> spoken-form normalization (digits and symbols become words)
   -> TTS (local kokoro-onnx, or an opt-in cloud voice)
   -> word timings (faster-whisper, local; or a calibrated estimate)
-  -> frames (Pillow) -> hardened ffmpeg -> mp4 + srt
+  -> frames (Pillow; walkthrough steps streamed through a pipe) -> hardened ffmpeg
+  -> optional presenter track (mouth shapes from word timings or Rhubarb) overlaid
+  -> mp4 + srt
 ```
 
 Word-level timing matters because aligners give no time to bare digits or symbols, so
@@ -394,26 +497,29 @@ tracking in the tool. See [TELEMETRY.md](TELEMETRY.md).
 ## Status and roadmap
 
 Early alpha. Done: scene planning, flow diagrams, offline narration, opt-in cloud voices (OpenAI, ElevenLabs, Azure, Google, Edge with Telugu and many other languages), alternating dialogue voices, caption fonts, exact word timings,
-burned-in captions with per-word highlighting, background music with ducking, optional b-roll, experimental local generative clips (Wan2.1 MLX), paper storyboards and research asset bundles.
-Next: an animated walkthrough mode (concept below), CUDA, Wan2.2 and LTX generative backends, scene transitions, caption style presets and safe zones, math typesetting, architecture
+burned-in captions with per-word highlighting, background music with ducking, optional b-roll, experimental local generative clips (Wan2.1 MLX), paper storyboards, research asset bundles, animated walkthroughs and a lip-synced talking presenter.
+Next: step-by-step reveal inside walkthroughs, two-character dialogue with a presenter per voice, an optional GPU talking-face backend (LatentSync or MuseTalk), CUDA, Wan2.2 and LTX generative backends, scene transitions, caption style presets and safe zones, math typesetting, architecture
 diagrams, more voices and languages, a 16:9 layout. Vote with a thumbs-up on issues you want first.
 
-## Planned: animated walkthrough (concept, not built yet)
+## Credits and research
 
-An idea for a future mode that turns a README, architecture note or product tour into a guided,
-animated walkthrough instead of static cards:
+The walkthrough and presenter were designed after a survey of existing tools. What was adopted,
+and what was not:
 
-- **Guided camera:** a pan and zoom path that follows the explanation across a diagram, UI
-  screenshot or code file, with a moving cursor, spotlight and numbered callouts.
-- **Step reveal:** each step of a flow draws in as it is spoken, building on the existing `reveal` command.
-- **Character guide:** an optional mascot or two-character dialogue (for example a teacher and a
-  learner, or the husband and wife comedy style) with mouth shapes driven by the word timings
-  already produced by narration and `--align`.
-- **Still-to-scene:** comic panels or generated stills become scenes with their own voice per
-  character, as `--voice a,b` already does for dialogue.
-- **Same promises:** offline by default, no watermark, everything inside the hardened ffmpeg wrapper.
-
-Nothing here ships yet. Open an issue to say which piece you want first.
+- **Rhubarb Lip Sync** by Daniel S. Wolf, MIT license. TokenReel uses its mouth-shape set and
+  its JSON output, and runs the `rhubarb` program as an optional external tool. No Rhubarb code
+  is copied or bundled.
+- **Mouth charts** by Preston Blair and the Hanna-Barbera studio, the source of the shape set.
+- **Auto-zoom screen recorders** such as Screen Studio and the open-source Screenize
+  (Apache-2.0) inspired the eased camera, cursor glide, click ripple and spotlight. Only the
+  ideas were used; the drawing code is our own.
+- **Photo-real lip sync** was evaluated and left out for now. LatentSync (Apache-2.0) and
+  MuseTalk (MIT) give realistic faces but need an NVIDIA GPU with 8 GB or more and a video of a
+  real face, so they fit as a future optional backend. Wav2Lip is non-commercial only, so it
+  will not be used. Hosted services (Sync Labs, HeyGen, D-ID) would send your face and voice
+  to a third party, which breaks the offline default.
+- **Remotion, Motion Canvas and Manim** were considered for the camera work. Remotion's company
+  license and the other two's heavier toolchains did not fit a zero-dependency core.
 
 ## Contributors
 

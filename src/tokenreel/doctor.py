@@ -24,10 +24,19 @@ def checks() -> list[tuple[str, bool, str]]:
         ("voice model files", (models / "kokoro-v1.0.onnx").is_file() and (models / "voices-v1.0.bin").is_file(),
          f"put kokoro-v1.0.onnx and voices-v1.0.bin in {models}"),
         _cloud_voice(),
+        ("lip sync: Rhubarb (optional)", _rhubarb(),
+         ("optional; the built-in mouth timing works without it. For sound-based mouth shapes install "
+         "Rhubarb Lip Sync and put it on PATH or set TOKENREEL_RHUBARB")),
         ("word alignment (faster-whisper)", _mod("faster_whisper"), 'pip install "tokenreel[align]"'),
         ("AI b-roll: Wan2.1 checkout", bool(wan) and Path(wan).is_dir(),
          "optional; set TOKENREEL_WAN_DIR (" + ("wan-mlx fits this Mac" if apple else "wan-cuda needs an NVIDIA GPU; wan-mlx needs Apple Silicon") + ")"),
     ]
+
+
+def _rhubarb() -> bool:
+    from .lipsync import find_rhubarb
+
+    return find_rhubarb() is not None
 
 
 def _cloud_voice() -> tuple[str, bool, str]:
@@ -42,7 +51,7 @@ def _cloud_voice() -> tuple[str, bool, str]:
     return (f"cloud voice: {choice}", not missing, "set " + " and ".join(missing))
 
 
-OPTIONAL = ("AI b-roll", "cloud voice (optional)")
+OPTIONAL = ("AI b-roll", "cloud voice (optional)", "lip sync: Rhubarb")
 
 
 def report() -> int:
